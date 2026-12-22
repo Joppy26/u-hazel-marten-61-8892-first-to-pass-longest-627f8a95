@@ -26,8 +26,12 @@ import { join } from "node:path";
 
 function longestPalindromeLength(line: Buffer): number {
   const n = line.length;
+  // Empty line: no characters, so no palindrome; the answer is 0
+  // rather than the 1 every non-empty line guarantees itself.
   if (n === 0) return 0;
 
+  // Any single character is a palindrome, so a non-empty line starts
+  // with a floor of 1 and only longer finds raise it.
   let best = 1;
 
   // Odd-length palindromes, centred on a character.
@@ -52,6 +56,11 @@ function longestPalindromeLength(line: Buffer): number {
   if (best === n) return best;
 
   // Even-length palindromes, centred between two characters.
+  // The scan mirrors the odd pass, with two shifts: the minimum
+  // radius is 0 (an empty centre is always valid), and the mirror of
+  // centre i inside [left, right] sits at left + right - i + 1,
+  // because even centres live in the gaps between characters rather
+  // than on the characters themselves.
   const even = new Int32Array(n);
   left = 0;
   right = -1;
