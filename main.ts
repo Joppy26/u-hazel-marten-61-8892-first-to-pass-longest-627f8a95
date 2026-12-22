@@ -1,21 +1,25 @@
 // Longest palindromic substring length, one answer per input line.
 //
-// Reads the only file in MAKEFUN_INPUT_DIR (fallback /input) and writes
-// <same-basename>.out in MAKEFUN_OUTPUT_DIR (fallback /output).
-// Characters are compared exactly: case, spaces and punctuation all count,
-// so "Abba" answers 2 ("bb") and " aba " answers 5. An empty line answers 0.
+// I/O contract (from the kit rules): the grader places a single file in
+// MAKEFUN_INPUT_DIR (falling back to /input); answers go to a file with
+// the same base name and an .out suffix in MAKEFUN_OUTPUT_DIR (falling
+// back to /output). Standard input and output carry nothing.
 //
-// Algorithm: Manacher's algorithm in its odd/even radii form, O(n) per line.
-// No sentinel/marker characters are inserted into the text, because input
-// lines may themselves contain characters like ^, # and $ that the classic
-// transformed-string formulation uses as markers. Instead two radius arrays
-// are computed directly over the line's bytes:
-//   odd[i]  = radius count of odd palindromes centred at i
-//             (longest such palindrome has length 2*odd[i]-1)
-//   even[i] = radius of even palindromes centred between i-1 and i
-//             (longest such palindrome has length 2*even[i])
-// Working on the raw bytes is exact here because the input is printable
-// ASCII: one character is one byte.
+// Comparison is exact: letter case, spaces and punctuation are ordinary
+// characters, so "Abba" answers 2 (the inner "bb"), " aba " answers 5,
+// and an empty line answers 0. Nothing is trimmed or folded.
+//
+// Algorithm: Manacher's algorithm in odd/even radii form, linear time
+// per line. No sentinel characters are spliced into the text, because a
+// line may itself contain ^, # or $, the markers the classic
+// transformed-string version relies on. Instead two radius arrays are
+// computed directly over the line's bytes:
+//   odd[i]  = number of odd palindromes centred at i; the longest of
+//             them spans 2*odd[i]-1 characters
+//   even[i] = radius of the even palindromes centred between i-1 and
+//             i; the longest spans 2*even[i] characters
+// Bytes are exact units here because input is printable ASCII, where
+// one character occupies one byte.
 
 import { readdirSync, readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -26,11 +30,13 @@ function longestPalindromeLength(line: Buffer): number {
 
   let best = 1;
 
-  // Odd-length palindromes.
+  // Odd-length palindromes, centred on a character.
   const odd = new Int32Array(n);
   let left = 0;
-  let right = -1; // [left, right] is the rightmost-reaching palindrome so far
+  let right = -1; // [left, right] bounds the furthest-reaching palindrome seen
   for (let i = 0; i < n; i++) {
+    // Seed the radius from the mirror centre when i is inside the
+    // known palindrome; only the part past `right` needs checking.
     let k = i > right ? 1 : Math.min(odd[left + right - i], right - i + 1);
     while (i - k >= 0 && i + k < n && line[i - k] === line[i + k]) k++;
     odd[i] = k;
@@ -41,11 +47,11 @@ function longestPalindromeLength(line: Buffer): number {
       right = i + k - 1;
     }
   }
-  // The whole line is already the answer; nothing can beat it. This skips
-  // the even pass on whole-line palindromes and single-character runs.
+  // The whole line is already a palindrome; no even centre can beat
+  // it, so the second pass is skipped in that case.
   if (best === n) return best;
 
-  // Even-length palindromes.
+  // Even-length palindromes, centred between two characters.
   const even = new Int32Array(n);
   left = 0;
   right = -1;
@@ -55,6 +61,8 @@ function longestPalindromeLength(line: Buffer): number {
     even[i] = k;
     const len = 2 * k;
     if (len > best) best = len;
+    // A whole-line even palindrome cannot be beaten either.
+    if (best === n) return best;
     if (i + k - 1 > right) {
       left = i - k;
       right = i + k - 1;
@@ -68,7 +76,8 @@ function main(): void {
   const inputDir = process.env.MAKEFUN_INPUT_DIR || "/input";
   const outputDir = process.env.MAKEFUN_OUTPUT_DIR || "/output";
 
-  // Sorted so the choice is deterministic across runs and filesystems.
+  // Sorted so the pick is deterministic across runs and filesystems,
+  // even though the rules promise exactly one input file.
   const files = readdirSync(inputDir)
     .filter((name) => !name.startsWith("."))
     .sort();
@@ -78,8 +87,9 @@ function main(): void {
   const inputName = files[0];
   const data = readFileSync(join(inputDir, inputName));
 
-  // Split on LF (10). Every line ends with LF, so the piece after the final
-  // LF is not a line and is dropped; empty pieces inside are empty lines.
+  // Split on LF (byte 10). Every line ends with LF, so the piece after
+  // the final LF is not a line and is dropped; empty pieces between
+  // two LFs are real empty lines and answer 0.
   const answers: string[] = [];
   let start = 0;
   for (let i = 0; i < data.length; i++) {
@@ -88,7 +98,7 @@ function main(): void {
       start = i + 1;
     }
   }
-  // If the file somehow lacks a trailing LF, the remaining piece is a line.
+  // Defensive: a file without a trailing LF still has a last line.
   if (start < data.length) {
     answers.push(String(longestPalindromeLength(data.subarray(start))));
   }
